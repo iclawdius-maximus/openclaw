@@ -1,6 +1,6 @@
 import { profileSyncCommand } from "../commands/profile/sync.js";
 import type { RuntimeEnv } from "../runtime.js";
-import { listProfiles, type Profile, type ListProfilesOpts } from "./storage.js";
+import { listProfiles, type Profile } from "./storage.js";
 
 export type AutoSyncCheckResult = {
   checked: number;
@@ -65,9 +65,13 @@ export function isProfileDueForSync(profile: Profile, now?: Date): boolean {
  */
 export async function runAutoSyncCheck(
   runtime: RuntimeEnv,
-  opts?: ListProfilesOpts & { now?: Date },
+  opts?: { stateDir?: string; now?: Date },
 ): Promise<AutoSyncCheckResult> {
-  const profiles = await listProfiles(opts);
+  const env: NodeJS.ProcessEnv = opts?.stateDir
+    ? { ...process.env, OPENCLAW_STATE_DIR: opts.stateDir }
+    : process.env;
+
+  const profiles = await listProfiles(env);
 
   const result: AutoSyncCheckResult = {
     checked: 0,
@@ -79,24 +83,24 @@ export async function runAutoSyncCheck(
 
   for (const profile of profiles) {
     result.checked++;
+    const slug = profile.meta.slug;
 
     if (!isProfileDueForSync(profile, opts?.now)) {
-      result.skipped.push(profile.slug);
+      result.skipped.push(slug);
       continue;
     }
 
     try {
       await profileSyncCommand(runtime, {
-        slug: profile.slug,
+        slug,
         auto: true,
-        tier: "profile-owned",
       });
-      result.synced.push(profile.slug);
+      result.synced.push(slug);
     } catch (err) {
       // Log per-profile errors but continue with remaining profiles
       const msg = err instanceof Error ? err.message : String(err);
-      result.messages.push(`Auto-sync failed for ${profile.slug}: ${msg}`);
-      result.failed.push(profile.slug);
+      result.messages.push(`Auto-sync failed for ${slug}: ${msg}`);
+      result.failed.push(slug);
     }
   }
 

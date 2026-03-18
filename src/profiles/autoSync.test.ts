@@ -29,11 +29,16 @@ import {
 function makeProfile(overrides: Partial<Profile["meta"]> = {}): Profile {
   const slug = overrides.slug ?? "test-profile";
   return {
-    slug,
-    dir: `/profiles/${slug}`,
+    manifest: {
+      name: "Test Profile",
+      slug,
+      version: "1.0.0",
+    },
     meta: {
       slug,
-      name: "Test Profile",
+      origin: "file:/test",
+      version: "1.0.0",
+      importedAt: new Date().toISOString(),
       autoSync: { enabled: true, interval: "daily" },
       ...overrides,
     },
@@ -134,7 +139,7 @@ describe("runAutoSyncCheck", () => {
     expect(profileSyncCommandMock).toHaveBeenCalledOnce();
     expect(profileSyncCommandMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ slug: "due-profile", auto: true, tier: "profile-owned" }),
+      expect.objectContaining({ slug: "due-profile", auto: true }),
     );
     expect(result.synced).toEqual(["due-profile"]);
     expect(result.failed).toHaveLength(0);

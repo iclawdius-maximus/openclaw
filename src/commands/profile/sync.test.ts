@@ -102,13 +102,17 @@ describe("profileSyncCommand", () => {
     });
 
     mockMergeBundle.mockResolvedValue({
-      results: [
+      autoApplied: [
         {
           file: "config.json",
           action: "auto-apply",
-          content: '{"setting":"new-value"}',
+          result: '{"setting":"new-value"}',
         },
       ],
+      skipped: [],
+      conflicts: [],
+      added: [],
+      deleted: [],
     });
 
     const results = await profileSyncCommand(mockRuntime, {
@@ -150,10 +154,14 @@ describe("profileSyncCommand", () => {
     });
 
     mockMergeBundle.mockResolvedValue({
-      results: [
+      autoApplied: [],
+      skipped: [
         { file: "config.json", action: "skip" },
         { file: "other.json", action: "skip" },
       ],
+      conflicts: [],
+      added: [],
+      deleted: [],
     });
 
     const results = await profileSyncCommand(mockRuntime, {
@@ -195,13 +203,17 @@ describe("profileSyncCommand", () => {
     });
 
     mockMergeBundle.mockResolvedValue({
-      results: [
+      autoApplied: [
         {
           file: "config.json",
           action: "auto-apply",
-          content: '{"setting":"new-value"}',
+          result: '{"setting":"new-value"}',
         },
       ],
+      skipped: [],
+      conflicts: [],
+      added: [],
+      deleted: [],
     });
 
     const results = await profileSyncCommand(mockRuntime, {
