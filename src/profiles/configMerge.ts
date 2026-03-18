@@ -1,21 +1,9 @@
 export type ApplyPartialConfigOpts = {
-  /** Path to the openclaw.partial.json file inside the profile dir. */
+  configPath: string;
   partialConfigPath: string;
-  /** Path to the active openclaw.json to merge into. */
-  configPath?: string;
+  dryRun?: boolean;
 };
 
-export type ApplyPartialConfigResult = {
-  applied: string[];
-  skipped: string[];
-};
-
-/**
- * Merge keys from a profile's openclaw.partial.json into the active config.
- * Wave 1 stub — full implementation ships with the config-merge module.
- */
-export async function applyPartialConfig(
-  _opts: ApplyPartialConfigOpts,
-): Promise<ApplyPartialConfigResult> {
-  return { applied: [], skipped: [] };
+export async function applyPartialConfig(_opts: ApplyPartialConfigOpts): Promise<void> {
+  throw new Error("Not implemented: wave 1 stub");
 }

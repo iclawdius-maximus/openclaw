@@ -1,66 +1,59 @@
-import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { resolveStateDir } from "../config/paths.js";
 
 export type ProfileManifest = {
-  name: string;
-  slug: string;
-  version: string;
-  description?: string;
-  requiredProviders?: string[];
+  version?: string;
+  name?: string;
+  files: string[];
 };
 
 export type ProfileMeta = {
+  version?: string;
+  lastSynced?: string;
   origin?: string;
-  importedAt?: string;
+  pinned?: boolean;
 };
 
-export function resolveProfilesDir(stateDir: string): string {
-  return path.join(stateDir, "profiles");
+export type Profile = {
+  slug: string;
+  manifest: ProfileManifest;
+  meta: ProfileMeta;
+  dir: string;
+};
+
+export function resolveProfileDir(slug: string, stateDir?: string): string {
+  const base = stateDir ?? path.join(os.homedir(), ".openclaw");
+  return path.join(base, "profiles", slug);
 }
 
-export function resolveProfileDir(stateDir: string, slug: string): string {
-  return path.join(stateDir, "profiles", slug);
+export async function readProfile(_slug: string): Promise<Profile | null> {
+  throw new Error("Not implemented: wave 1 stub");
 }
 
 export async function writeProfile(
-  slug: string,
-  manifest: ProfileManifest,
-  meta: ProfileMeta,
+  _slug: string,
+  _manifest: ProfileManifest,
+  _meta: ProfileMeta,
 ): Promise<void> {
-  const stateDir = resolveStateDir();
-  const profileDir = resolveProfileDir(stateDir, slug);
-  await fs.mkdir(profileDir, { recursive: true });
-  await fs.writeFile(
-    path.join(profileDir, "profile.json"),
-    JSON.stringify({ ...manifest, ...meta }, null, 2),
-    "utf8",
-  );
+  throw new Error("Not implemented: wave 1 stub");
 }
 
-export async function writeSnapshot(slug: string, file: string, content: string): Promise<void> {
-  const stateDir = resolveStateDir();
-  const profileDir = resolveProfileDir(stateDir, slug);
-  const snapshotDir = path.join(profileDir, ".snapshot");
-  await fs.mkdir(snapshotDir, { recursive: true });
-  await fs.writeFile(path.join(snapshotDir, file), content, "utf8");
+export async function readSnapshot(_slug: string, _file: string): Promise<string | null> {
+  throw new Error("Not implemented: wave 1 stub");
+}
+
+export async function writeSnapshot(_slug: string, _file: string, _content: string): Promise<void> {
+  throw new Error("Not implemented: wave 1 stub");
+}
+
+export async function readWorkspaceFile(_slug: string, _file: string): Promise<string | null> {
+  throw new Error("Not implemented: wave 1 stub");
 }
 
 export async function writeWorkspaceFile(
-  slug: string,
-  file: string,
-  content: string,
+  _slug: string,
+  _file: string,
+  _content: string,
 ): Promise<void> {
-  const stateDir = resolveStateDir();
-  const profileDir = resolveProfileDir(stateDir, slug);
-  const workspaceDir = path.join(profileDir, "workspace");
-  await fs.mkdir(workspaceDir, { recursive: true });
-  await fs.writeFile(path.join(workspaceDir, file), content, "utf8");
-}
-
-export async function writeActiveProfile(slug: string): Promise<void> {
-  const stateDir = resolveStateDir();
-  const profilesDir = resolveProfilesDir(stateDir);
-  await fs.mkdir(profilesDir, { recursive: true });
-  await fs.writeFile(path.join(profilesDir, ".active"), slug, "utf8");
+  throw new Error("Not implemented: wave 1 stub");
 }
