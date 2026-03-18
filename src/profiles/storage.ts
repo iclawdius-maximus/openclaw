@@ -1,86 +1,201 @@
 /**
- * Wave 1 stub — portable profiles storage layer.
- * Real implementation lives in the profiles Wave 1 task; this stub satisfies
- * the imports needed by Task 8 use/exit commands and their tests.
+ * Portable Profiles – storage layer (Wave 1 stub for Task 9).
+ * Full implementation lives in the profiles-task1-storage branch.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import path from "node:path";
+import { resolveStateDir } from "../config/paths.js";
 
-export type SyncTier = "managed" | "user-owned" | "optional";
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export type SyncTier = "profile-owned" | "collaborative" | "user-owned";
 
 export type ProfileManifest = {
-  version: string;
-  slug: string;
+  $schema?: string;
   name: string;
+  slug: string;
+  version: string;
+  description?: string;
+  author?: string;
+  license?: string;
+  openclaw?: string;
+  requiredProviders?: string[];
+  optionalProviders?: string[];
+  requiredChannels?: string[];
+  skills?: { bundled?: string[]; clawhub?: string[] };
   sync?: {
-    /** Map of filename -> tier */
-    tiers?: Record<string, SyncTier>;
+    tiers?: {
+      "profile-owned"?: string[];
+      collaborative?: string[];
+      "user-owned"?: string[];
+    };
+    autoSync?: { enabled: boolean; interval: string; tier: string };
   };
+  userSetup?: { files?: string[]; notes?: string };
+};
+
+export type ProfileMeta = {
+  slug: string;
+  origin: string;
+  version: string;
+  importedAt: string;
+  lastSynced?: string;
+  pinned?: boolean;
 };
 
 export type Profile = {
   manifest: ProfileManifest;
-  dir: string;
+  meta: ProfileMeta;
 };
 
-export function resolveProfilesStateDir(stateDir?: string): string {
-  return path.join(stateDir ?? path.join(os.homedir(), ".openclaw"), "profiles");
+// ─── Path helpers ─────────────────────────────────────────────────────────────
+
+export function resolveProfilesDir(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(resolveStateDir(env), "profiles");
 }
 
-export function resolveProfileDir(slug: string, stateDir?: string): string {
-  return path.join(resolveProfilesStateDir(stateDir), slug);
+export function resolveProfileDir(slug: string, env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(resolveProfilesDir(env), slug);
 }
 
-export async function readProfile(slug: string, stateDir?: string): Promise<Profile> {
-  const dir = resolveProfileDir(slug, stateDir);
-  const manifestPath = path.join(dir, "profile.json");
-  const raw = await fs.readFile(manifestPath, "utf-8");
-  const manifest = JSON.parse(raw) as ProfileManifest;
-  return { manifest, dir };
-}
+// ─── Sidecar helpers ──────────────────────────────────────────────────────────
 
-export async function readActiveProfile(stateDir?: string): Promise<string | null> {
-  const activePath = path.join(resolveProfilesStateDir(stateDir), ".active");
+async function readSidecar(profileDir: string, name: string): Promise<string | null> {
   try {
-    const text = (await fs.readFile(activePath, "utf-8")).trim();
-    return text || null;
+    const content = await fsPromises.readFile(path.join(profileDir, name), "utf-8");
+    return content.trim() || null;
   } catch {
     return null;
   }
 }
 
-export async function writeActiveProfile(slug: string | null, stateDir?: string): Promise<void> {
-  const activePath = path.join(resolveProfilesStateDir(stateDir), ".active");
-  if (slug === null) {
-    try {
-      await fs.unlink(activePath);
-    } catch {
-      // ignore — already absent
-    }
-  } else {
-    await fs.mkdir(path.dirname(activePath), { recursive: true });
-    await fs.writeFile(activePath, slug, "utf-8");
+async function writeSidecar(profileDir: string, name: string, value: string): Promise<void> {
+  await atomicWriteText(path.join(profileDir, name), value);
+}
+
+// ─── Atomic write ─────────────────────────────────────────────────────────────
+
+async function atomicWriteText(dest: string, content: string): Promise<void> {
+  await fsPromises.mkdir(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  await fsPromises.writeFile(tmp, content, "utf-8");
+  try {
+    await fsPromises.rename(tmp, dest);
+  } catch {
+    await fsPromises.copyFile(tmp, dest);
+    await fsPromises.unlink(tmp).catch(() => {});
   }
 }
 
-export async function readWorkspaceFile(
+// ─── Profile CRUD ─────────────────────────────────────────────────────────────
+
+export async function readProfile(
   slug: string,
-  file: string,
-  stateDir?: string,
-): Promise<string> {
-  const dir = resolveProfileDir(slug, stateDir);
-  return fs.readFile(path.join(dir, "workspace", file), "utf-8");
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Profile> {
+  const profileDir = resolveProfileDir(slug, env);
+  const manifestPath = path.join(profileDir, "profile.json");
+
+  let manifestRaw: string;
+  try {
+    manifestRaw = await fsPromises.readFile(manifestPath, "utf-8");
+  } catch {
+    throw new Error(`Profile not found: ${slug} (expected ${manifestPath})`);
+  }
+
+  const manifest = JSON.parse(manifestRaw) as ProfileManifest;
+
+  const origin = (await readSidecar(profileDir, ".origin")) ?? "";
+  const version = (await readSidecar(profileDir, ".version")) ?? manifest.version ?? "";
+  const importedAt = (await readSidecar(profileDir, ".imported-at")) ?? new Date(0).toISOString();
+  const lastSynced = (await readSidecar(profileDir, ".last-synced")) ?? undefined;
+
+  const meta: ProfileMeta = { slug, origin, version, importedAt };
+  if (lastSynced) {
+    meta.lastSynced = lastSynced;
+  }
+
+  return { manifest, meta };
 }
 
-export async function writeWorkspaceFile(
+export async function writeProfile(
   slug: string,
-  file: string,
-  content: string,
-  stateDir?: string,
+  manifest: ProfileManifest,
+  meta: Partial<ProfileMeta>,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
-  const dir = resolveProfileDir(slug, stateDir);
-  const filePath = path.join(dir, "workspace", file);
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, content, "utf-8");
+  const profileDir = resolveProfileDir(slug, env);
+  await fsPromises.mkdir(profileDir, { recursive: true });
+
+  await atomicWriteText(
+    path.join(profileDir, "profile.json"),
+    JSON.stringify(manifest, null, 2) + "\n",
+  );
+
+  if (meta.origin !== undefined) {
+    await writeSidecar(profileDir, ".origin", meta.origin);
+  }
+  if (meta.version !== undefined) {
+    await writeSidecar(profileDir, ".version", meta.version);
+  }
+  if (meta.importedAt !== undefined) {
+    await writeSidecar(profileDir, ".imported-at", meta.importedAt);
+  }
+  if (meta.lastSynced !== undefined) {
+    await writeSidecar(profileDir, ".last-synced", meta.lastSynced);
+  }
+}
+
+export async function listProfiles(env: NodeJS.ProcessEnv = process.env): Promise<Profile[]> {
+  const profilesDir = resolveProfilesDir(env);
+
+  let entries: string[];
+  try {
+    const dirents = await fsPromises.readdir(profilesDir, { withFileTypes: true });
+    entries = dirents.filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
+  } catch {
+    return [];
+  }
+
+  const profiles: Profile[] = [];
+  for (const slug of entries) {
+    try {
+      profiles.push(await readProfile(slug, env));
+    } catch {
+      // Skip corrupt/incomplete profiles.
+    }
+  }
+  return profiles;
+}
+
+export async function removeProfile(
+  slug: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  const profileDir = resolveProfileDir(slug, env);
+  await fsPromises.rm(profileDir, { recursive: true, force: true });
+}
+
+// ─── Active profile pointer ───────────────────────────────────────────────────
+
+export function readActiveProfile(env: NodeJS.ProcessEnv = process.env): string | null {
+  const activePath = path.join(resolveProfilesDir(env), ".active");
+  try {
+    const content = fs.readFileSync(activePath, "utf-8").trim();
+    return content || null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeActiveProfile(
+  slug: string | null,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const profilesDir = resolveProfilesDir(env);
+  fs.mkdirSync(profilesDir, { recursive: true });
+  const activePath = path.join(profilesDir, ".active");
+  fs.writeFileSync(activePath, slug ?? "", "utf-8");
 }
